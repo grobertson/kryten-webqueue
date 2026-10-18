@@ -1407,7 +1407,7 @@ def _make_inprocess_fetch(config):
         if dry_run:
             return True, f"{config.mediacms_url.rstrip('/')}/view?m=DRY_RUN", "dry-run"
         try:
-            url2 = _yt.clean_youtube_url(url)
+            url2 = _yt.normalize_source_url(url)
             uploader = _yt.MediaDownloaderToMediaCMS(
                 api_url=api_url,
                 api_token=config.mediacms_token,

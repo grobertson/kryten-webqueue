@@ -1,7 +1,10 @@
+import logging
 from fastapi import APIRouter, Request, Depends, HTTPException
 
 from ..auth.session import require_admin
 from ..queue.ordering import refund_item, insert_admin_queue
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/queue", tags=["admin"])
 
@@ -56,18 +59,25 @@ async def clear_queue(request: Request, user: dict = Depends(require_admin)):
     """Clear the CyTube playlist (refunds all pay items)."""
     db = request.app.state.db
     api_gate = request.app.state.api_gate
-    shadow = request.app.state.shadow
 
     # Refund all pay items
     pay_items = await db.get_pay_items()
+    refunded_count = 0
     for item in pay_items:
-        await refund_item(
-            api_gate=api_gate, db=db, uid=item["uid"], reason="admin_clear"
-        )
+        try:
+            if await refund_item(
+                api_gate=api_gate, db=db, uid=item["uid"], reason="admin_clear"
+            ):
+                refunded_count += 1
+        except Exception as e:
+            logger.error(
+                f"Clear queue: failed to refund item uid={item.get('uid')}: {e}",
+                exc_info=True,
+            )
 
     # Clear playlist
     await api_gate.playlist_clear()
-    return {"success": True, "refunded": len(pay_items)}
+    return {"success": True, "refunded": refunded_count}
 
 
 @router.delete("/{uid}")

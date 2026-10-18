@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.51.1] - 2026-10-18
+
+### Fixed
+
+- **Schedule fire failure when displacing paid queue items on PostgreSQL.** When a
+  schedule fired with paid items present in the queue, `fire_schedule()` invoked
+  `refund_item()`, which used an invalid direct `db._fetch_one()` query with
+  SQLite-style `?` parameter syntax on PostgreSQL. This crashed with
+  `asyncpg.exceptions.PostgresSyntaxError: syntax error at end of input`, aborting
+  the entire schedule fire before queue clearing, playlist loading, or recurring
+  rescheduling could take place. Implemented `get_spend_request(request_id)` on
+  `_queue.py` and `_pg_queue_db.py`, updated `refund_item()` to call it via the
+  `Database` domain facade, and wrapped the displaced refund loops in `fire_schedule`
+  and `clear_queue` with error handling so a single failed refund never bricks the
+  entire automated schedule load.
+- **MediaCMS upload write timeout on large media.** Increased the upload POST
+  timeout from `(30, 600)` to `(1800, 1800)`. In `requests`/`urllib3`,
+  `connect_timeout` sets the socket timeout for both initial connection and
+  request body transmission (`sendall`); a 30-second socket timeout was prematurely
+  aborting multi-gigabyte video uploads (like feature-length movies) with
+  `('Connection aborted.', TimeoutError('The write operation timed out'))`.
+- **Accurate upload error classification.** Errors in `upload_to_mediacms` are now
+  classified accurately (e.g. `upload timed out`, `response timed out`,
+  `connection broken during response`) rather than assuming all drops are
+  broken-response `IncompleteRead` errors.
+- **URL normalization and robust duplicate recovery.** Added `normalize_source_url`
+  to strip whitespace, trailing `?`, and trailing `#` on source URLs entering the
+  queue or fetch pipeline. Enhanced `check_media_already_imported` to check
+  normalized URL forms, match video IDs in descriptions (e.g. Tubi numeric IDs on
+  the `Original URL:` line), and match titles ignoring release year suffixes
+  (`(YYYY)`), preventing false duplicate-detection misses and post-timeout recovery
+  failures caused by trailing query marks or formatting variations.
+
 ## [0.51.0] - 2026-10-05
 
 ### Added

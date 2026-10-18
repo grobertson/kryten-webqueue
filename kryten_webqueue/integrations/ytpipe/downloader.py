@@ -174,6 +174,29 @@ def clean_youtube_url(url: str) -> str:
     return url
 
 
+def normalize_source_url(url: str) -> str:
+    """Clean and normalize video source URLs.
+
+    Strips whitespace, URL fragments (#...), trailing '?' or '#', and cleans
+    YouTube Mix playlist parameters. Ensures URLs can be matched consistently
+    against stored metadata.
+
+    Args:
+        url: Original URL
+
+    Returns:
+        Normalized URL string
+    """
+    if not url:
+        return ""
+    clean = url.strip()
+    clean = clean.split("#")[0].strip()
+    clean = re.sub(r"[?#]+$", "", clean)
+    clean = clean_youtube_url(clean)
+    clean = re.sub(r"[?#]+$", "", clean)
+    return clean
+
+
 class MediaDownloaderToMediaCMS:
     """Main class to handle video downloading from any yt-dlp supported site and MediaCMS uploading."""
 
@@ -371,26 +394,28 @@ class MediaDownloaderToMediaCMS:
             Dict with existing media info if found, None if not imported yet
         """
         try:
+            clean_url = normalize_source_url(url)
+
             # Strategy 1: Search by video ID (most reliable, handles URL variations)
-            video_id = self.extract_source_video_id(url)
+            video_id = self.extract_source_video_id(clean_url) or self.extract_source_video_id(url)
             if video_id:
-                match = self._search_mediacms_for_url(video_id, url)
+                match = self._search_mediacms_for_url(video_id, clean_url)
                 if match:
                     return match
 
             # Strategy 2: Search by domain + path keywords
-            parsed = urlparse(url)
+            parsed = urlparse(clean_url)
             # Use the last meaningful path segment as a search term
             path_parts = [p for p in parsed.path.strip("/").split("/") if p]
             if path_parts:
                 search_term = path_parts[-1].replace("-", " ").replace("_", " ")
                 if len(search_term) > 3:  # Skip very short segments
-                    match = self._search_mediacms_for_url(search_term, url)
+                    match = self._search_mediacms_for_url(search_term, clean_url)
                     if match:
                         return match
 
             # Strategy 3: Search by title (less reliable but catches reuploads)
-            if title and len(title) > 5:
+            if title and len(title) > 3:
                 match = self._search_mediacms_by_title(title)
                 if match:
                     return match
@@ -424,23 +449,47 @@ class MediaDownloaderToMediaCMS:
             data = response.json()
             results = data.get("results", []) if isinstance(data, dict) else data
 
+            # Candidate URL forms to check in descriptions
+            clean_u = normalize_source_url(original_url)
+            parsed = urlparse(clean_u)
+            candidates = {original_url, clean_u}
+            candidates.add(re.sub(r"^https?://", "", original_url))
+            candidates.add(re.sub(r"^https?://", "", clean_u))
+            if parsed.netloc and parsed.path:
+                domain_path = f"{parsed.netloc}{parsed.path}".rstrip("/")
+                if len(domain_path) > 10:
+                    candidates.add(domain_path)
+
             for item in results:
                 description = item.get("description", "") or ""
-                # Check if the original URL appears in the description
-                if original_url in description:
-                    return {
-                        "friendly_token": item.get("friendly_token", ""),
-                        "title": item.get("title", "Unknown"),
-                        "url": item.get("url", item.get("api_url", "")),
-                    }
-                # Also check URL without protocol (http vs https variations)
-                url_without_proto = re.sub(r"^https?://", "", original_url)
-                if url_without_proto in description:
-                    return {
-                        "friendly_token": item.get("friendly_token", ""),
-                        "title": item.get("title", "Unknown"),
-                        "url": item.get("url", item.get("api_url", "")),
-                    }
+                # Check candidate URLs against description
+                for cand in candidates:
+                    if cand and cand in description:
+                        return {
+                            "friendly_token": item.get("friendly_token", ""),
+                            "title": item.get("title", "Unknown"),
+                            "url": item.get("url", item.get("api_url", "")),
+                        }
+
+                # If search_term is a video_id (digits or alphanumeric >= 5 chars),
+                # check if it appears on an 'Original URL:' line or in video path patterns
+                if search_term and len(search_term) >= 5:
+                    for line in description.splitlines():
+                        if "original url:" in line.lower() and search_term in line:
+                            return {
+                                "friendly_token": item.get("friendly_token", ""),
+                                "title": item.get("title", "Unknown"),
+                                "url": item.get("url", item.get("api_url", "")),
+                            }
+                        if re.search(
+                            rf"/(?:movies|tv-shows|video|watch\?v=)/?{re.escape(search_term)}\b",
+                            line,
+                        ):
+                            return {
+                                "friendly_token": item.get("friendly_token", ""),
+                                "title": item.get("title", "Unknown"),
+                                "url": item.get("url", item.get("api_url", "")),
+                            }
         except Exception as e:
             print(f"[DEBUG] Search error for term '{search_term}': {e}")
 
@@ -448,7 +497,7 @@ class MediaDownloaderToMediaCMS:
 
     def _search_mediacms_by_title(self, title: str) -> Optional[Dict]:
         """
-        Search MediaCMS by exact title match.
+        Search MediaCMS by exact title match (or title match ignoring release year).
 
         Args:
             title: Video title to search for
@@ -457,8 +506,10 @@ class MediaDownloaderToMediaCMS:
             Dict with media info if exact title match found, None otherwise
         """
         try:
+            # Strip trailing release year for query if present: "Movie Title (2009)" -> "Movie Title"
+            clean_search_title = re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip()
             # Use first few significant words to search
-            search_words = title.split()[:5]
+            search_words = clean_search_title.split()[:5]
             search_term = " ".join(search_words)
 
             response = self.session.get(
@@ -471,10 +522,18 @@ class MediaDownloaderToMediaCMS:
             data = response.json()
             results = data.get("results", []) if isinstance(data, dict) else data
 
+            target_norm = title.strip().lower()
+            target_stripped = clean_search_title.lower()
+
             for item in results:
                 existing_title = item.get("title", "") or ""
-                # Exact (case-insensitive) title match
-                if existing_title.strip().lower() == title.strip().lower():
+                existing_norm = existing_title.strip().lower()
+                existing_stripped = re.sub(
+                    r"\s*\(\d{4}\)\s*$", "", existing_title
+                ).strip().lower()
+
+                # Match exact or match without year suffix
+                if existing_norm == target_norm or existing_stripped == target_stripped:
                     return {
                         "friendly_token": item.get("friendly_token", ""),
                         "title": existing_title,
@@ -2913,26 +2972,29 @@ class MediaDownloaderToMediaCMS:
                     f"[DEBUG] Tags: {len(existing_tags)} via API, {len(missing_tags)} in description"
                 )
 
-                # (connect, read) timeout. The read leg is generous because
-                # MediaCMS serializes a large media object (encodings, thumbnails)
-                # into the response after accepting the file.
+                # Media uploads (especially movies/TV episodes) can be multiple
+                # gigabytes. In requests/urllib3, connect_timeout sets the socket
+                # timeout for both initial connection AND request body transmission
+                # (writing bytes). An aggressive connect timeout (e.g. 30s) aborts
+                # any large upload if transmission takes >30s or pauses briefly.
+                # Use a generous (connect, read) timeout (30 min each) so multi-GB
+                # uploads have time to stream without false write timeouts.
                 response = upload_session.post(
                     f"{self.api_url}/media/",
                     files=files,
                     data=data,
-                    timeout=(30, 600),
+                    timeout=(1800, 1800),
                 )
         except (
             requests.exceptions.ConnectionError,
             requests.exceptions.ChunkedEncodingError,
             requests.exceptions.Timeout,
         ) as e:
-            # The connection dropped mid-transfer — most often an IncompleteRead
-            # while reading MediaCMS's (large) JSON response, meaning the item was
-            # already created server-side before the socket broke. Blindly
-            # re-POSTing here would duplicate it, so try to recover the created
-            # item by its "Original URL" description marker instead.
-            print(f"[DEBUG] Upload connection error (item may already exist): {e}")
+            # The connection dropped mid-transfer or timed out.
+            # MediaCMS may have already created the item server-side before the socket
+            # broke (e.g. IncompleteRead on response). Blindly re-POSTing would duplicate
+            # it, so try to recover the created item first.
+            print(f"[DEBUG] Upload error (item may already exist): {e}")
             recovered = self.check_media_already_imported(original_url, title)
             if recovered:
                 print(
@@ -2944,11 +3006,21 @@ class MediaDownloaderToMediaCMS:
                     if media_id:
                         self.add_tags_to_media(media_id, existing_tags)
                 return recovered
+
+            # Classify error accurately rather than assuming all drops are IncompleteRead
+            err_str = str(e)
+            if isinstance(e, requests.exceptions.Timeout) or "timed out" in err_str.lower():
+                reason = "upload timed out"
+            elif isinstance(e, requests.exceptions.ChunkedEncodingError) or "incompleteread" in err_str.lower():
+                reason = "connection broken during response"
+            else:
+                reason = "connection error"
+
             # Not recoverable yet (e.g. search index lag). Surface a distinct,
             # retryable error so the caller/queue can re-attempt later; the next
             # attempt's up-front duplicate check will skip it if it did land.
             raise RetryableUploadError(
-                f"Failed to upload to MediaCMS (connection broken, item not recovered): {e}"
+                f"Failed to upload to MediaCMS ({reason}, item not recovered): {e}"
             ) from e
 
         try:
@@ -3162,6 +3234,7 @@ class MediaDownloaderToMediaCMS:
         Returns:
             MediaCMS response data
         """
+        url = normalize_source_url(url)
         if not playlist_info:
             print(f"Processing video: {url}")
 
@@ -3931,7 +4004,7 @@ def run(params: dict, *, config, progress=None) -> dict:
         if progress:
             progress(detail)
 
-    url = clean_youtube_url(url)
+    url = normalize_source_url(url)
     ok, msg = validate_supported_url(url)
     if not ok:
         raise RuntimeError(f"Unsupported URL: {msg}")

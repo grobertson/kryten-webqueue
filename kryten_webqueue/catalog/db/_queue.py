@@ -96,6 +96,12 @@ class _QueueMixin:
         )
         return row["request_id"] if row else None
 
+    async def get_spend_request(self, request_id: str) -> dict | None:
+        return await self._fetch_one(
+            "SELECT * FROM spend_requests WHERE request_id = ?",
+            [request_id],
+        )
+
     async def mark_spend_refunded(self, request_id: str):
         await self._execute(
             "UPDATE spend_requests SET refunded=1, refunded_at=datetime('now') WHERE request_id=?",

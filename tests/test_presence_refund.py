@@ -8,7 +8,6 @@ multi-item cancellation for a single owner.
 from kryten_webqueue.config import PresenceRefundConfig
 from kryten_webqueue.queue.presence import PresenceRefundMonitor
 
-
 _RAISE = object()
 
 
@@ -69,6 +68,12 @@ class _FakeDb:
     async def get_request_id_for_uid(self, uid):
         rec = self._by_uid.get(uid)
         return rec["request_id"] if rec else None
+
+    async def get_spend_request(self, request_id):
+        for rec in self._by_uid.values():
+            if rec["request_id"] == request_id:
+                return {"username": rec["username"]}
+        return None
 
     async def _fetch_one(self, sql, params):
         request_id = params[0]

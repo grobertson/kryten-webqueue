@@ -284,8 +284,31 @@ async def test_queue_shadow_and_spend(pg_db):
         "req_1", username="alice", uid=1
     )  # ON CONFLICT DO NOTHING, no error
     assert await pg_db.queue.get_request_id_for_uid(1) == "req_1"
-    await pg_db.queue.mark_spend_refunded("req_1")
+
+    spend_row = await pg_db.queue.get_spend_request("req_1")
+    assert spend_row is not None and spend_row["username"] == "alice"
+    assert spend_row["z_cost"] == 50
+
+    # Also verify facade dispatch and refund_item
+    facade_row = await pg_db.get_spend_request("req_1")
+    assert facade_row is not None and facade_row["username"] == "alice"
+
+    from unittest.mock import AsyncMock
+    from kryten_webqueue.queue.ordering import refund_item
+
+    mock_gate = AsyncMock()
+    mock_gate.queue_refund.return_value = {"success": True}
+    refund_ok = await refund_item(
+        api_gate=mock_gate, db=pg_db, uid=1, reason="test_refund"
+    )
+    assert refund_ok is True
+    mock_gate.queue_refund.assert_awaited_once_with(
+        username="alice", request_id="req_1", reason="test_refund"
+    )
+
     assert await pg_db.queue.get_request_id_for_uid(1) is None  # refunded, excluded
+    spend_after = await pg_db.queue.get_spend_request("req_1")
+    assert spend_after["refunded"] is True
 
     await pg_db.queue.add_queue_history(
         username="alice",

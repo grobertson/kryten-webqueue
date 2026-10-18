@@ -18,7 +18,7 @@ import logging
 import random
 import time
 
-from ..integrations.ytpipe import RetryableUploadError
+from ..integrations.ytpipe import RetryableUploadError, normalize_source_url
 from .manager import JobError
 
 logger = logging.getLogger(__name__)
@@ -357,9 +357,13 @@ def _manifest_url_for(config, token: str) -> str:
 
 async def _run_single_fetch(params: dict, ctx) -> dict:
     """Download one URL and optionally add results to a playlist. Shared by fetch_job and drain."""
+    fetch_params = dict(params)
+    if "url" in fetch_params and fetch_params["url"]:
+        fetch_params["url"] = normalize_source_url(str(fetch_params["url"]))
+
     result = await _run_vendored(
         "kryten_webqueue.integrations.ytpipe.downloader",
-        params,
+        fetch_params,
         ctx,
         deps=["yt_dlp"],
     )
@@ -920,17 +924,20 @@ async def fetch_queue_add_job(params: dict, ctx) -> dict:
     add_to_playlist = int(add_to_raw) if add_to_raw else None
 
     queued = []
-    for url in urls:
+    for raw_url in urls:
+        norm_url = normalize_source_url(raw_url)
+        if not norm_url:
+            continue
         item_id = await ctx.db.enqueue_fetch(
-            url=url,
+            url=norm_url,
             quality=quality,
             max_videos=max_videos,
             add_to_playlist=add_to_playlist,
             added_by=ctx.triggered_by,
         )
-        queued.append({"id": item_id, "url": url})
+        queued.append({"id": item_id, "url": norm_url})
         logger.info(
-            "fetch_queue: enqueued %s (id=%d, by=%s)", url, item_id, ctx.triggered_by
+            "fetch_queue: enqueued %s (id=%d, by=%s)", norm_url, item_id, ctx.triggered_by
         )
 
     if ctx.job_manager and not ctx.job_manager.is_running("fetch_queue_drain"):

@@ -715,9 +715,7 @@ async def refund_item(*, api_gate, db, uid: int, reason: str) -> bool:
         return False
 
     # Look up the spend to find username
-    row = await db._fetch_one(
-        "SELECT username FROM spend_requests WHERE request_id=?", [request_id]
-    )
+    row = await db.get_spend_request(request_id)
     if not row:
         return False
 

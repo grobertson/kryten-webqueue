@@ -51,12 +51,18 @@ async def fire_schedule(
             # Refund all pay items currently in queue
             pay_items = await db.get_pay_items()
             for item in pay_items:
-                await refund_item(
-                    api_gate=api_gate,
-                    db=db,
-                    uid=item["uid"],
-                    reason="schedule_displaced",
-                )
+                try:
+                    await refund_item(
+                        api_gate=api_gate,
+                        db=db,
+                        uid=item["uid"],
+                        reason="schedule_displaced",
+                    )
+                except Exception as e:
+                    logger.error(
+                        f"Schedule fire {schedule_id}: failed to refund displaced item uid={item.get('uid')}: {e}",
+                        exc_info=True,
+                    )
 
             # Clear the CyTube playlist
             await api_gate.playlist_clear()

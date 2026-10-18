@@ -141,6 +141,12 @@ class _PgQueueDB(_PgDomainDB):
         )
         return row["request_id"] if row else None
 
+    async def get_spend_request(self, request_id: str) -> dict | None:
+        return await self._fetch_one(
+            "SELECT * FROM spend_requests WHERE request_id = ?",
+            [request_id],
+        )
+
     async def mark_spend_refunded(self, request_id: str):
         await self._execute(
             "UPDATE spend_requests SET refunded=true, refunded_at=now() WHERE request_id=?",
@@ -439,10 +445,12 @@ class _PgQueueDB(_PgDomainDB):
         )
 
     async def update_schedule(self, schedule_id: int, **kwargs):
-        # The admin form sends fire_at as an ISO-8601 string.  asyncpg's
-        # timestamptz codec, unlike SQLite, requires a native datetime.
+        # The admin form sends fire_at / fired_at as ISO-8601 strings.  asyncpg's
+        # timestamptz codec, unlike SQLite, requires native datetimes.
         if "fire_at" in kwargs:
             kwargs["fire_at"] = parse_dt(kwargs["fire_at"])
+        if "fired_at" in kwargs:
+            kwargs["fired_at"] = parse_dt(kwargs["fired_at"])
         sets = ", ".join(f"{k}=?" for k in kwargs.keys())
         await self._execute(
             f"UPDATE playlist_schedules SET {sets} WHERE id=?",
