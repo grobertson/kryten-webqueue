@@ -166,19 +166,25 @@ class PresenceRefundConfig(BaseModel):
     The currently-playing item is never cancelled; free/scheduled items are
     left alone.
 
-    ``on_afk`` relies on the Robot tracking CyTube's ``setAFK`` event (shipped
-    in Kryten-Robot v1.10.0). It defaults on now that v1.10.0 is released; set it
-    off if running against an older Robot whose ``meta.afk`` goes stale.
+    Both ``on_leave`` and ``on_afk`` are independent and disabled by default.
+    Note that CyTube's ``meta.afk`` reflects chat inactivity rather than
+    whether a viewer is actively watching or using the webqueue UI, so enabling
+    ``on_afk`` with a short grace window can cancel items for quiet viewers.
+
+    ``leave_grace_seconds`` and ``afk_grace_seconds`` optionally override
+    ``grace_seconds`` for their respective trigger when set.
 
     ``notify_user`` PMs the owner when a pending paid item is cancelled & refunded
     so the cancellation isn't silent. This only applies to **AFK** owners — a
     user who left the channel is no longer connected and cannot receive a PM.
     """
 
-    enabled: bool = True
-    on_leave: bool = True
-    on_afk: bool = True  # needs Kryten-Robot >= 1.10.0 deployed
-    grace_seconds: float = 60.0  # wait before acting; re-check after grace
+    enabled: bool = False
+    on_leave: bool = False
+    on_afk: bool = False
+    grace_seconds: float = 600.0  # wait before acting; re-check after grace
+    leave_grace_seconds: float | None = None
+    afk_grace_seconds: float | None = None
     check_interval_seconds: float = 15.0  # how often to evaluate owners
     notify_user: bool = True  # PM the AFK owner on cancel/refund
 

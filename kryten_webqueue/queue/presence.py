@@ -32,8 +32,22 @@ class PresenceRefundMonitor:
         # owner username -> (first_seen_missing, reason)
         self._missing_since: dict[str, tuple[datetime, str]] = {}
 
+    def _is_active(self) -> bool:
+        return bool(
+            self._config.enabled and (self._config.on_leave or self._config.on_afk)
+        )
+
+    def _grace_seconds_for(self, reason: str) -> float:
+        if reason == "owner_left":
+            override = getattr(self._config, "leave_grace_seconds", None)
+        else:
+            override = getattr(self._config, "afk_grace_seconds", None)
+        if override is not None:
+            return float(override)
+        return float(self._config.grace_seconds)
+
     async def start(self):
-        if not self._config.enabled:
+        if not self._is_active():
             logger.info("PresenceRefundMonitor disabled by config")
             return
         self._task = asyncio.create_task(self._loop())
@@ -90,6 +104,10 @@ class PresenceRefundMonitor:
 
     async def check_once(self) -> int:
         """Evaluate owners once; return the number of items cancelled this cycle."""
+        if not self._is_active():
+            self._missing_since.clear()
+            return 0
+
         np_uid = await _now_playing_uid(self._api_gate, self._shadow)
         owners = self._pending_paid_by_owner(np_uid)
 
@@ -124,12 +142,12 @@ class PresenceRefundMonitor:
                 continue
 
             first = self._missing_since.get(owner)
-            if first is None:
+            if first is None or first[1] != reason:
                 self._missing_since[owner] = (now, reason)
                 continue
 
             since, _first_reason = first
-            if (now - since).total_seconds() < self._config.grace_seconds:
+            if (now - since).total_seconds() < self._grace_seconds_for(reason):
                 continue  # still within grace
 
             # Grace elapsed and still gone/AFK: cancel all pending paid items.

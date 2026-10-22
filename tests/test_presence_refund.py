@@ -107,6 +107,9 @@ def _free(uid, **kw):
 
 
 def _monitor(api, shadow, db, ws, **cfg_kw):
+    cfg_kw.setdefault("enabled", True)
+    cfg_kw.setdefault("on_leave", True)
+    cfg_kw.setdefault("on_afk", True)
     cfg_kw.setdefault("grace_seconds", 0.0)
     cfg = PresenceRefundConfig(**cfg_kw)
     return PresenceRefundMonitor(
@@ -297,3 +300,66 @@ async def test_owner_recovers_after_partial_grace_then_leaves_again():
     await mon.check_once()
     assert "hank" not in mon._missing_since
     assert shadow.removed == []
+
+
+def test_presence_refund_config_defaults_disabled():
+    cfg = PresenceRefundConfig()
+    assert cfg.enabled is False
+    assert cfg.on_leave is False
+    assert cfg.on_afk is False
+    assert cfg.grace_seconds == 600.0
+    assert cfg.leave_grace_seconds is None
+    assert cfg.afk_grace_seconds is None
+
+
+async def test_monitor_inactive_when_disabled_or_both_triggers_off():
+    shadow = _FakeShadow([_paid(11, "ivan")], now_playing={"uid": 10})
+    api = _FakeApiGate({"ivan": _RAISE}, np={"uid": 10})
+    db = _FakeDb({11: {"request_id": "r11", "username": "ivan"}})
+    ws = _FakeWs()
+
+    # Global enabled=False
+    mon_disabled = _monitor(api, shadow, db, ws, enabled=False)
+    await mon_disabled.start()
+    assert mon_disabled._task is None
+    assert await mon_disabled.check_once() == 0
+
+    # enabled=True, but both on_leave and on_afk are False
+    mon_no_triggers = _monitor(
+        api, shadow, db, ws, enabled=True, on_leave=False, on_afk=False
+    )
+    await mon_no_triggers.start()
+    assert mon_no_triggers._task is None
+    assert await mon_no_triggers.check_once() == 0
+
+
+async def test_separate_grace_overrides_and_reason_change_resets_clock():
+    shadow = _FakeShadow([_paid(11, "june")], now_playing={"uid": 10})
+    api = _FakeApiGate(
+        {"june": {"online": True, "meta": {"afk": True}}}, np={"uid": 10}
+    )
+    db = _FakeDb({11: {"request_id": "r11", "username": "june"}})
+    ws = _FakeWs()
+    mon = _monitor(
+        api,
+        shadow,
+        db,
+        ws,
+        grace_seconds=600.0,
+        afk_grace_seconds=300.0,
+        leave_grace_seconds=0.0,
+    )
+
+    # First check sees AFK; afk_grace_seconds=300 prevents immediate cancel.
+    assert await mon.check_once() == 0
+    assert mon._missing_since["june"][1] == "owner_afk"
+    assert await mon.check_once() == 0
+    assert shadow.removed == []
+
+    # Switching from AFK to offline resets the clock to owner_left first,
+    # then cancels on the next check (leave_grace_seconds=0.0).
+    api._users["june"] = {"online": False}
+    assert await mon.check_once() == 0
+    assert mon._missing_since["june"][1] == "owner_left"
+    assert await mon.check_once() == 1
+    assert api.refunds == [("june", "r11", "owner_left")]

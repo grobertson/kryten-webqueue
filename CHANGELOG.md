@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.51.2] - 2026-10-21
+
+### Changed
+
+- **Disable presence-based AFK and leave refunds by default (`presence_refund`).**
+  Default `enabled`, `on_leave`, and `on_afk` to `false` and raise the default
+  `grace_seconds` from `60.0` to `600.0` in `PresenceRefundConfig` and
+  `config.example.json`. CyTube's `meta.afk` reflects chat inactivity rather
+  than whether a viewer is actively watching or using the webqueue UI, which
+  caused `on_afk` with a 60-second grace window to cancel and refund paid queue
+  items for quiet viewers still present in the room.
+- **Independent grace periods and idle-monitor guard in `PresenceRefundMonitor`.**
+  Added optional `leave_grace_seconds` and `afk_grace_seconds` overrides on
+  `PresenceRefundConfig`, reset the per-owner grace clock when a tracked reason
+  switches between `owner_afk` and `owner_left`, and skip starting or polling
+  `PresenceRefundMonitor` when both `on_leave` and `on_afk` are `false`.
+
 ## [0.51.1] - 2026-10-18
 
 ### Fixed

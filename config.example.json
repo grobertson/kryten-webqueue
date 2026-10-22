@@ -38,10 +38,10 @@
   },
 
   "presence_refund": {
-    "enabled": true,
-    "on_leave": true,
-    "on_afk": true,
-    "grace_seconds": 60.0,
+    "enabled": false,
+    "on_leave": false,
+    "on_afk": false,
+    "grace_seconds": 600.0,
     "check_interval_seconds": 15.0,
     "notify_user": true
   },
