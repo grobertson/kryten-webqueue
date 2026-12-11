@@ -219,7 +219,7 @@ Goal: stop showing "shitty" MediaCMS thumbnails as the primary tile art; show a 
 - The tile `.card-actions` (currently a horizontal row of `Queue` / `Queue as Admin`) should **stack vertically**, full-width buttons. CSS only: `.card-actions { flex-direction: column; align-items: stretch; gap: 0.4rem; }` plus `.card-actions .btn { width: 100%; }`. Verify it reads well at the grid's min tile width (180px).
 
 ### B4. Admin "Add to playlist" (per tile)
-- Add an admin-only button to each tile: **Add to playlist** (visible when `user.rank >= 3`).
+- Add an admin-only button to each tile: **Add to playlist** (visible when `user.is_admin`).
 - Opens the shared admin modal with a playlist `<select>` (populated from `GET /admin/playlists/`) and an "Add" action.
 - **Endpoint:** `POST /admin/playlists/{id}/append` `{friendly_token}` — resolves the catalog item (`get_item_admin`) and appends `{media_type:'cm', media_id: manifest_url, title, duration_sec}` to the playlist (read → append → `replace_playlist_items`, or a dedicated `append_playlist_item`). Returns the new item count.
 - Toast on success/failure (existing pattern).

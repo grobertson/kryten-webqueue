@@ -81,6 +81,7 @@ kryten-webqueue is a web application that replaces CyTube private-message queue 
               │  GET /state/playlist       │
               │  GET /state/now-playing    │
               │  GET /state/user/{u}       │
+              │  GET /state/live-user/{u}  │
               │  GET /economy/balance/{u}  │
               │  POST /economy/queue-*     │
               └────────────┬───────────────┘
@@ -115,15 +116,15 @@ kryten-webqueue is a web application that replaces CyTube private-message queue 
 2. webqueue generates a 6-digit OTP and stores it in the local SQLite `otps` table with a 5-minute expiry
 3. webqueue calls `POST /chat/pm` on kryten-api-gate to deliver the code to the user in CyTube chat
 4. User enters the 6-digit code; webqueue validates it against SQLite (single-use: marked `used=1` on first successful verification)
-5. On success, webqueue issues a signed JWT stored in an `HttpOnly; Secure; SameSite=Strict` cookie, valid for 24 hours
-6. webqueue reads the user's current rank from `GET /state/user/{username}` on kryten-api-gate
+5. On success, webqueue issues a signed JWT stored in an `HttpOnly; Secure; SameSite=Strict` cookie, valid for 720 hours
+6. webqueue reads the login rank from `GET /state/user/{username}` on kryten-api-gate
 
 ### Session storage
 
 | Store | Key | Purpose |
 |---|---|---|
 | SQLite `otps` table | `(username, code)` | Pending OTP, expires after 5 min |
-| HTTP cookie | `session` | Signed JWT, TTL 24 h |
+| HTTP cookie | `session` | Signed JWT, TTL 720 h |
 
 ### JWT payload
 
@@ -132,11 +133,16 @@ kryten-webqueue is a web application that replaces CyTube private-message queue 
   "sub": "cytube_username",
   "rank": 2,
   "iat": 1234567890,
-  "exp": 1234654290
+  "exp": 1237159890
 }
 ```
 
-Rank is re-validated via `GET /state/user/{username}` on kryten-api-gate on every privileged action (queue submission, admin operations). The JWT rank is used only for UI rendering decisions; the live API value is authoritative for server-side enforcement.
+Admin privilege is re-validated via
+`GET /state/live-user/{username}` on kryten-api-gate before protected admin
+operations or privilege-dependent catalog/page data is served. The endpoint is
+scoped to the configured live channel. Only a successful matching online rank
+`>= 3` may be positively cached, for at most 30 seconds. Offline, malformed,
+unavailable, or failed lookups deny without a stale fallback.
 
 ---
 
@@ -153,7 +159,9 @@ CyTube rank values map directly to webqueue capabilities:
 | 3 | Admin | ✓ | ✓ | ✓ | — |
 | 4+ | Owner | ✓ | ✓ | ✓ | ✓ |
 
-Rank is always read from kryten-api-gate `GET /state/user/{username}` at action time, never trusted from the session cookie alone.
+Admin rank is always confirmed from kryten-api-gate
+`GET /state/live-user/{username}` at the authorization boundary (subject to the
+bounded positive cache); the session-cookie rank alone never grants privilege.
 
 ---
 
@@ -174,6 +182,7 @@ Used by webqueue for all CyTube actions. All calls use a Bearer token from `conf
 | `GET /state/playlist` | Read current CyTube playlist state |
 | `GET /state/now-playing` | Read current item + elapsed time |
 | `GET /state/user/{username}` | Rank lookup; returns `{"rank": 0, "online": false}` when offline |
+| `GET /state/live-user/{username}` | Strict scoped live roster result for admin authorization |
 | `GET /admin/motd` | Display MOTD in UI header |
 | `GET /economy/balance/{username}` | User Z-coin balance display |
 | `GET /economy/transactions/{username}` | Per-user transaction history |
@@ -858,14 +867,14 @@ All three commands delegate to existing `SpendingEngine` methods in kryten-econo
 | OTP brute-force | Rate-limit `/auth/verify-otp` to 5 attempts per 5 minutes per IP |
 | OTP replay | OTP deleted from NATS KV on first successful use |
 | Session hijacking | `HttpOnly; Secure; SameSite=Strict` cookie |
-| Rank escalation | Rank re-validated from KV on every privileged server-side action |
+| Rank escalation | Admin rank confirmed from the scoped live roster with a fail-closed, 30-second positive cache |
 | Cover art SSRF | MIME validation + allowlist of trusted origins (TMDB, OMDB, own MediaCMS host) |
 | Cover art content | Pillow re-encodes all images; original binary is discarded |
 | Double-charge | `request_id` idempotency in `spending.queue` |
 | Double-refund | `request_id` idempotency in `spending.queue_refund` |
 | Playlist import | Lines resolved against catalog DB only; no shell execution; no URL fetch at import time |
 | SQL injection | Parameterised queries throughout; no string interpolation |
-| Admin endpoints | All `/admin/*` routes re-validate rank ≥ 3 from KV at request time |
+| Admin endpoints | All `/admin/*` routes require a current scoped live rank ≥ 3 |
 
 ---
 
@@ -953,7 +962,7 @@ server {
   "host": "0.0.0.0",
   "port": 2010,
   "secret_key": "CHANGE_ME_long_random_string",
-  "session_ttl_hours": 24,
+  "session_ttl_hours": 720,
 
   "api_gate_url": "http://127.0.0.1:24444",
   "api_gate_token": "CHANGE_ME",

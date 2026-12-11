@@ -114,7 +114,7 @@ class Config(BaseModel):
     host: str = "0.0.0.0"
     port: int = 2010
     secret_key: str
-    session_ttl_hours: int = 24
+    session_ttl_hours: int = 720
 
     # API Gate
     api_gate_url: str = "http://127.0.0.1:24444"
@@ -1495,14 +1495,17 @@ async def get_history(username: str = Depends(get_current_user)):
 
 **Files:** `admin_playlists.py`, `admin_schedules.py`, `admin_queue.py`
 
-All admin routes validate `rank >= 3` via:
+All admin routes validate the cookie session, then require a fresh scoped
+live-user result of `rank >= 3` from the API Gateway. Successful grants may be
+cached for at most 30 seconds; offline, malformed, unavailable, mismatched, or
+failed lookups never fall back to a stale grant.
+
 ```python
 async def require_admin(request: Request):
-    username = get_current_user(request)
-    user = await api_gate.get_user(username)
-    if user.get("rank", 0) < 3:
+    user = await get_current_user(request)
+    if not await has_live_admin_privilege(request, user):
         raise HTTPException(403, "Insufficient rank")
-    return username
+    return user
 ```
 
 ---
@@ -1820,7 +1823,7 @@ The following items in PRODUCT_PLAN.md are superseded by this implementation spe
 | Section | Correction |
 |---|---|
 | §2 Architecture diagram | Remove NATS arrow from webqueue. webqueue talks HTTP only. |
-| §5 "NATS KV buckets" | Removed. OTP stored in local SQLite. Rank looked up via `GET /state/user/{username}`. |
+| §5 "NATS KV buckets" | Removed. OTP is stored in local SQLite. Login metadata uses `GET /state/user/{username}`; admin authorization uses the strict scoped `GET /state/live-user/{username}` result. |
 | §5 "NATS event subscriptions" | Removed. Replaced by HTTP polling of `GET /state/playlist` + `GET /state/now-playing`. |
 | §7 FIFO algorithm | `position` parameter is a UID (after-uid) or `"prepend"`, not a 0-based array index. |
 | §11 User account panel | `balance.get` and `transactions.list` go through api-gate HTTP proxy, not direct NATS. Note: `transactions.recent` is channel-level; per-user history uses `transactions.list`. |
