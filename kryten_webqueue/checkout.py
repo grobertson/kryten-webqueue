@@ -157,6 +157,17 @@ class CheckoutService:
         return item
 
     async def already_present(self, item: dict) -> dict | None:
+        now = await self.api_gate.get_now_playing()
+        media = now.get("media", now)
+        if media.get("type") == "cm" and media.get("id") in (
+            item["manifest_url"],
+            item["friendly_token"],
+        ):
+            return {
+                "status": "already_playing",
+                "title": str(item["title"])[:120],
+                "charged": False,
+            }
         # Always use fresh state, never stale shadow evidence for charging.
         playlist = await self.api_gate.get_playlist()
         for entry in playlist:
@@ -170,17 +181,6 @@ class CheckoutService:
                     "uid": entry.get("uid"),
                     "charged": False,
                 }
-        now = await self.api_gate.get_now_playing()
-        media = now.get("media", now)
-        if media.get("type") == "cm" and media.get("id") in (
-            item["manifest_url"],
-            item["friendly_token"],
-        ):
-            return {
-                "status": "already_playing",
-                "title": str(item["title"])[:120],
-                "charged": False,
-            }
         return None
 
     async def quote(self, actor, owner: str, token: str) -> dict:
@@ -414,10 +414,7 @@ class CheckoutService:
                 continue
             if quote["state"] == "enqueue_pending":
                 await self.db.checkout_transition(quote, "review_required")
-            elif (
-                time.time_ns() - quote["updated_at"] < 300_000_000_000
-                or quote["state"] == "position_pending"
-            ):
+            elif time.time_ns() - quote["updated_at"] < 300_000_000_000:
                 self._start(quote)
             else:
                 await self.db.checkout_transition(quote, "review_required")
