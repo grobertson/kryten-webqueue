@@ -1,6 +1,8 @@
 import httpx
 from urllib.parse import quote
 
+from .contracts import LiveUserResponse, parse_live_user_response
+
 
 class ApiGateClient:
     """HTTP client for kryten-api-gate."""
@@ -47,6 +49,11 @@ class ApiGateClient:
 
     async def get_user(self, username: str) -> dict:
         return await self.get(f"/state/user/{username}")
+
+    async def get_live_user(self, username: str) -> LiveUserResponse:
+        """Get the strict, channel-scoped live-user result for auth checks."""
+        payload = await self.get(f"/state/live-user/{quote(username, safe='')}")
+        return parse_live_user_response(payload)
 
     # --- Economy: race view ---
 

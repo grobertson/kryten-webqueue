@@ -1,12 +1,15 @@
 import logging
+from pathlib import Path
+import random
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pathlib import Path
-import random
+
+from .. import __version__ as _wq_version
+from ..auth.session import has_live_admin_privilege
 
 log = logging.getLogger(__name__)
 
@@ -14,8 +17,6 @@ log = logging.getLogger(__name__)
 templates = Jinja2Templates(directory=str(Path(__file__).parent.parent / "templates"))
 
 # Expose the package version to every template (used in the footer).
-from .. import __version__ as _wq_version
-
 templates.env.globals["app_version"] = _wq_version
 
 # Duration filter options: (value, label, min_sec, max_sec)
@@ -97,6 +98,15 @@ def _get_user_or_none(request: Request) -> dict | None:
         return None
 
 
+async def _get_page_user(request: Request) -> dict | None:
+    """Return a session user with current privilege state for page rendering."""
+
+    user = _get_user_or_none(request)
+    if user is not None:
+        user["is_admin"] = await has_live_admin_privilege(request, user)
+    return user
+
+
 @router.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     user = _get_user_or_none(request)
@@ -116,7 +126,7 @@ async def login_page(request: Request):
 @router.get("/race", response_class=HTMLResponse)
 async def race_view(request: Request):
     """Public race spectator view — no auth. Streams frames over /ws/race."""
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     return templates.TemplateResponse(request, "race.html", {"user": user})
 
 
@@ -132,11 +142,11 @@ async def catalog_browse_page(
     sort: str = "default",
     duration: str = "10+",
 ):
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     if not user:
         return RedirectResponse("/auth/login")
     db = request.app.state.db
-    is_admin = (user.get("rank") or 0) >= 3
+    is_admin = user["is_admin"]
     show_hidden = bool(show_hidden) and is_admin
     sort = sort if sort in _VALID_SORTS else "default"
     recently_played_days = (
@@ -218,13 +228,13 @@ async def catalog_search_page(
     sort: str = "default",
     duration: str = "10+",
 ):
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     if not user:
         return RedirectResponse("/auth/login")
     if not q.strip():
         return RedirectResponse("/catalog/browse")
     db = request.app.state.db
-    is_admin = (user.get("rank") or 0) >= 3
+    is_admin = user["is_admin"]
     show_hidden = bool(show_hidden) and is_admin
     sort = sort if sort in _VALID_SORTS else "default"
     recently_played_days = (
@@ -328,7 +338,7 @@ async def catalog_search_page(
 
 @router.get("/queue", response_class=HTMLResponse)
 async def queue_page(request: Request):
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     if not user:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "queue/index.html", {"user": user})
@@ -336,11 +346,11 @@ async def queue_page(request: Request):
 
 @router.get("/catalog/item/{friendly_token}", response_class=HTMLResponse)
 async def catalog_item_page(request: Request, friendly_token: str):
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     if not user:
         return RedirectResponse("/auth/login")
     db = request.app.state.db
-    is_admin = (user.get("rank") or 0) >= 3
+    is_admin = user["is_admin"]
     # Regular users must not reach reserved (immutable/promo) or blacked-out
     # items even via a direct link; admins see everything, dimmed if blacked out.
     if is_admin:
@@ -371,7 +381,7 @@ async def catalog_item_page(request: Request, friendly_token: str):
 
 @router.get("/user/dashboard", response_class=HTMLResponse)
 async def user_dashboard_page(request: Request):
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     if not user:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "user/dashboard.html", {"user": user})
@@ -379,7 +389,7 @@ async def user_dashboard_page(request: Request):
 
 @router.get("/link", response_class=HTMLResponse)
 async def link_device_page(request: Request):
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     if not user:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "user/link_device.html", {"user": user})
@@ -387,7 +397,7 @@ async def link_device_page(request: Request):
 
 @router.get("/user/my-list", response_class=HTMLResponse)
 async def my_list_page(request: Request, page: int = 1):
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     if not user:
         return RedirectResponse("/auth/login")
     db = request.app.state.db
@@ -411,7 +421,7 @@ async def my_list_page(request: Request, page: int = 1):
 @router.get("/feedback", response_class=HTMLResponse)
 async def feedback_page(request: Request):
     """Public feedback + 'Suggest a Title' page (login required)."""
-    user = _get_user_or_none(request)
+    user = await _get_page_user(request)
     if not user:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "feedback/index.html", {"user": user})
@@ -419,55 +429,55 @@ async def feedback_page(request: Request):
 
 @router.get("/admin", response_class=HTMLResponse)
 async def admin_page(request: Request):
-    user = _get_user_or_none(request)
-    if not user or user.get("rank", 0) < 3:
+    user = await _get_page_user(request)
+    if not user or not user["is_admin"]:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "admin/index.html", {"user": user})
 
 
 @router.get("/admin/playlists", response_class=HTMLResponse)
 async def admin_playlists_page(request: Request):
-    user = _get_user_or_none(request)
-    if not user or user.get("rank", 0) < 3:
+    user = await _get_page_user(request)
+    if not user or not user["is_admin"]:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "admin/playlists.html", {"user": user})
 
 
 @router.get("/admin/schedules", response_class=HTMLResponse)
 async def admin_schedules_page(request: Request):
-    user = _get_user_or_none(request)
-    if not user or user.get("rank", 0) < 3:
+    user = await _get_page_user(request)
+    if not user or not user["is_admin"]:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "admin/schedules.html", {"user": user})
 
 
 @router.get("/admin/queue-mgmt", response_class=HTMLResponse)
 async def admin_queue_mgmt_page(request: Request):
-    user = _get_user_or_none(request)
-    if not user or user.get("rank", 0) < 3:
+    user = await _get_page_user(request)
+    if not user or not user["is_admin"]:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "admin/queue_mgmt.html", {"user": user})
 
 
 @router.get("/admin/promos", response_class=HTMLResponse)
 async def admin_promos_page(request: Request):
-    user = _get_user_or_none(request)
-    if not user or user.get("rank", 0) < 3:
+    user = await _get_page_user(request)
+    if not user or not user["is_admin"]:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "admin/promos.html", {"user": user})
 
 
 @router.get("/admin/motd", response_class=HTMLResponse)
 async def admin_motd_page(request: Request):
-    user = _get_user_or_none(request)
-    if not user or user.get("rank", 0) < 3:
+    user = await _get_page_user(request)
+    if not user or not user["is_admin"]:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "admin/motd.html", {"user": user})
 
 
 @router.get("/admin/media", response_class=HTMLResponse)
 async def admin_media_page(request: Request):
-    user = _get_user_or_none(request)
-    if not user or user.get("rank", 0) < 3:
+    user = await _get_page_user(request)
+    if not user or not user["is_admin"]:
         return RedirectResponse("/auth/login")
     return templates.TemplateResponse(request, "admin/media.html", {"user": user})

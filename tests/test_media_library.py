@@ -167,12 +167,18 @@ def _config(db, tmp_path, **media_kw):
     return Config.from_file(path)
 
 
+class _LiveAdminGate:
+    async def get_live_user(self, username):
+        return {"status": "online", "username": username, "rank": 3}
+
+
 def _client(db, tmp_path, **media_kw):
     from fastapi import FastAPI
 
     app = FastAPI()
     app.state.db = db
     app.state.config = _config(db, tmp_path, **media_kw)
+    app.state.api_gate = _LiveAdminGate()
     app.include_router(media_router)
     return TestClient(app, cookies={"session": create_session_token("bob", 3, SECRET)})
 
@@ -296,8 +302,10 @@ async def test_app_serves_media_with_nosniff_and_hides_trash(db, tmp_path):
 
 
 async def test_admin_pages_render(db, tmp_path):
+    app = create_app(_config(db, tmp_path))
+    app.state.api_gate = _LiveAdminGate()
     client = TestClient(
-        create_app(_config(db, tmp_path)),
+        app,
         cookies={"session": create_session_token("bob", 3, SECRET)},
     )
     motd = client.get("/admin/motd")

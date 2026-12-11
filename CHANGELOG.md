@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Freeze the strict version-1 Webqueue live-user response and a typed client
+  method for live admin authorization.
+
+### Changed
+
+- Require current, scoped API-Gateway live-user confirmation before rank ≥ 3
+  admin routes, hidden catalog data, or rendered privilege UI is served.
+  Successful grants use a positive cache bounded to 30 seconds; offline,
+  malformed, mismatched, demoted, or failed lookups fail closed without stale
+  fallback while ordinary signed-in catalog access remains available.
+- Default new Webqueue sessions to 720 hours and align JWT expiry with cookie
+  `Max-Age`. Existing cookies retain their original JWT expiry, and prior
+  signing keys remain verification-only.
+
 ## [0.51.2] - 2026-10-21
 
 ### Changed

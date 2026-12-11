@@ -17,6 +17,8 @@ PodmanArgs=--add-host=host.containers.internal:host-gateway
 EnvironmentFile=/etc/kryten/webqueue/webqueue.env
 # Mount the directory, not the individual config file. Atomic config saves use
 # rename(2), which cannot replace a file that is itself a bind-mount target.
+# Deployment override: config.json must set session_ttl_hours to 720 only after
+# the strict live-admin authorization guard is present.
 Volume=/etc/kryten/webqueue:/etc/kryten-webqueue:Z
 Volume=/var/lib/kryten/media:/var/lib/kryten-webqueue:Z
 Volume=/var/log/kryten/webqueue:/var/log/kryten-webqueue:Z

@@ -27,6 +27,11 @@ PNG = (
 )
 
 
+class _LiveAdminGate:
+    async def get_live_user(self, username):
+        return {"status": "online", "username": username, "rank": 3}
+
+
 @pytest.fixture
 async def db(tmp_path):
     database = Database(
@@ -64,6 +69,7 @@ def _client(db, tmp_path, **motd_kw) -> TestClient:
     app.state.db = db
     app.state.config = Config.from_file(cfg_path)
     app.state.cover_art = None
+    app.state.api_gate = _LiveAdminGate()
 
     class _JobManager:
         async def run(self, *a, **kw):

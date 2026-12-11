@@ -20,6 +20,11 @@ SECRET = "y" * 32
 GRID_MASTER = '<h1>{{ headline }}</h1>{{ movie_grid() }}{{ zone("promo") }}'
 
 
+class _LiveAdminGate:
+    async def get_live_user(self, username):
+        return {"status": "online", "username": username, "rank": 3}
+
+
 @pytest.fixture
 async def db(tmp_path):
     database = Database(
@@ -59,6 +64,7 @@ def _app(db, tmp_path) -> FastAPI:
     app.state.db = db
     app.state.config = Config.from_file(cfg_path)
     app.state.cover_art = None
+    app.state.api_gate = _LiveAdminGate()
     app.include_router(admin_motd_router)
     app.include_router(templates_router)
     app.include_router(audit_router)

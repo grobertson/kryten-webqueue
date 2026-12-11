@@ -53,7 +53,7 @@
             <button class="btn btn-sm btn-watchlist btn-watchlist-active"
                     data-token="{{ item.friendly_token }}"
                     onclick="removeFromMyList(this, '{{ item.friendly_token }}')">&#10003; My List</button>
-            {% if user.rank >= 3 %}
+            {% if user.is_admin %}
             <button class="btn btn-sm" onclick="openEditModal('{{ item.friendly_token }}')", title="Manually edit item metadata">Edit</button>
             <button class="btn btn-sm" onclick="reEnrichItem('{{ item.friendly_token }}')", title="Force re-run classify, title, meta, art, and tags for this item">Re-enrich</button>
             <a class="btn btn-sm" href="{{ mediacms_url.rstrip('/') }}/view?m={{ item.friendly_token }}" target="_blank" rel="noopener" title="Open this item in MediaCMS" style="text-align: center;">View in MediaCMS</a>

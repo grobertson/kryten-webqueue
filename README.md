@@ -23,6 +23,7 @@ python -m venv .venv
 # Configure
 cp config.example.json /etc/kryten-webqueue/config.json
 # Edit config.json with your secrets
+# Confirm "session_ttl_hours": 720 before enabling the 30-day lifetime
 
 # Run
 WQ_CONFIG=/etc/kryten-webqueue/config.json python -m kryten_webqueue
@@ -35,6 +36,7 @@ See `config.example.json` for all options. Required secrets:
 | Key | Description |
 |-----|-------------|
 | `secret_key` | Random string for JWT signing (≥32 chars) |
+| `session_ttl_hours` | New-session JWT and cookie lifetime (default 720 hours / 30 days) |
 | `api_gate_token` | Bearer token for kryten-api-gate |
 | `mediacms_token` | API token for MediaCMS catalog sync |
 
@@ -60,6 +62,11 @@ sudo nginx -t && sudo systemctl reload nginx
 - `POST /auth/logout` — Clear session
 - `GET /auth/me` — Current user info
 
+New logins receive a 720-hour cookie and JWT expiry. Existing cookies retain the
+expiry embedded in their JWT; logging in again is required to receive the new
+lifetime. Admin privilege is checked against the API Gateway's scoped live-user
+state, with a positive cache of at most 30 seconds and fail-closed behavior.
+
 ### Catalog
 - `GET /catalog/browse` — Paginated browse (with category filter)
 - `GET /catalog/search?q=...` — Full-text search
@@ -78,7 +85,7 @@ sudo nginx -t && sudo systemctl reload nginx
 - `GET /user/transactions` — Transaction history
 - `GET /user/profile` — Profile info
 
-### Admin (rank ≥ 3)
+### Admin (live-scoped API Gateway rank ≥ 3)
 - `GET/POST/PUT/DELETE /admin/playlists/...` — Saved playlists CRUD
 - `GET/POST/PUT/DELETE /admin/schedules/...` — Schedule CRUD
 - `POST /admin/schedules/{id}/fire` — Manual fire

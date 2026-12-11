@@ -107,7 +107,7 @@
             <button class="btn btn-sm btn-watchlist"
                     data-token="{{ item.friendly_token }}"
                     onclick="toggleWatchlist(this, '{{ item.friendly_token }}')">+ My List</button>
-            {% if user.rank >= 3 %}
+            {% if user.is_admin %}
             <button class="btn btn-sm btn-admin" onclick="queueAsAdmin('{{ item.friendly_token }}')">Queue as Admin</button>
             <button class="btn btn-sm" onclick="addToPlaylist('{{ item.friendly_token }}')">Add to playlist</button>
             <button class="btn btn-sm" onclick="addToRecentPlaylist('{{ item.friendly_token }}')">+ Recent</button>

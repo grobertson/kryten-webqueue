@@ -9,7 +9,8 @@ microservices, this is a user-facing HTTP application with its own SQLite databa
 ## Architecture
 - **FastAPI app** (`kryten_webqueue/app.py`) — routers under `routes/`, Jinja2 `templates/`,
   `static/` assets, WebSockets under `ws/` (queue + race views). Auth is a JWT **session
-  cookie** (`auth/session.py`); admin routes require rank ≥ 3 (`require_admin`).
+  cookie** (`auth/session.py`); admin routes require a current scoped
+  API-Gateway rank ≥ 3 (`require_admin`) and new sessions last 720 hours.
 - **Local catalog in SQLite** via `aiosqlite` (`catalog/db/`). Schema + **forward-only
   migrations** live in `catalog/db/_connection.py` (bump the version and add a migration;
   never rewrite an applied one). DB path comes from config (`db_path`).
@@ -47,7 +48,8 @@ Run all four before committing. Do not bypass checks (`--no-verify`).
   `./config.json`. Keep `config.example.json` in sync; never hardcode secrets, keys, or
   MediaCMS/api-gate URLs. Notable keys: `secret_key` (JWT), `port` (default 2010),
   `api_gate_url`/`api_gate_token`, `mediacms_url`/`mediacms_token`,
-  `mediacms_manage_all_media`, `tmdb_api_key`/`omdb_api_key`, `db_path`.
+  `mediacms_manage_all_media`, `tmdb_api_key`/`omdb_api_key`, `db_path`,
+  `session_ttl_hours` (720 hours by default).
 - **High-stakes surfaces**: DB migrations, enrichment classify/title logic (affects the whole
   catalog; needs a `force` re-run to re-apply), MediaCMS write paths, and catalog sync
   (REPLACE semantics). Flag and version changes to these.
@@ -64,8 +66,10 @@ configuration is mounted from `/etc/kryten/webqueue`.
 
 Release flow:
 1. Bump `version` in `pyproject.toml`, update `CHANGELOG.md`.
-2. Commit, `git tag vX.Y.Z`, `git push && git push origin vX.Y.Z` (also published to PyPI).
-3. Build/deploy the image on Chandra-1, then cycle the Quadlet:
+2. Set the mounted deployment config override to `"session_ttl_hours": 720`
+   only after the live-admin guard is deployed. Existing cookies are unchanged.
+3. Commit, `git tag vX.Y.Z`, `git push && git push origin vX.Y.Z` (also published to PyPI).
+4. Build/deploy the image on Chandra-1, then cycle the Quadlet:
    ```
    sudo systemctl restart webqueue-app.service
    sudo systemctl is-active webqueue-app.service

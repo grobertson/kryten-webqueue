@@ -160,8 +160,8 @@ Grid columns:
 **High-stakes change** — permanent deletion from catalog AND MediaCMS.
 
 **UI**:
-- Add button to catalog browse cards (`.catalog-card .card-actions`) when `user.rank >= 3`
-- Add button to detail view actions (`.item-detail-actions`) when `user.rank >= 3`
+- Add button to catalog browse cards (`.catalog-card .card-actions`) when `user.is_admin`
+- Add button to detail view actions (`.item-detail-actions`) when `user.is_admin`
 - Button style: `.btn-danger` variant, smaller size (`.btn-sm`)
 - Button icon/label: "🗑️ Delete" or just "Delete"
 

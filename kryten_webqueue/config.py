@@ -402,7 +402,7 @@ class Config(BaseModel):
     host: str = "0.0.0.0"
     port: int = 2010
     secret_key: str
-    session_ttl_hours: int = 24
+    session_ttl_hours: int = 720
     # Old JWT signing keys accepted only for verification during a key rotation.
     # New sessions are always signed with ``secret_key``.
     session_previous_secret_keys: list[str] = Field(default_factory=list)

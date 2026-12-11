@@ -314,7 +314,7 @@ Atomic validate + debit. Idempotent via `request_id`.
 - Insert `(request_id, username, channel, cost_z, tier, created_at)` into new table `queue_spend_requests` **before** debiting
 - `queue_spend_requests` schema: `request_id TEXT PK, username, channel, cost_z, tier, created_at, refunded INTEGER DEFAULT 0, refunded_at`
 - On duplicate `request_id`: return the stored result without re-debiting
-- Idempotency window: 24 hours (covers the session TTL)
+- Idempotency window: 720 hours (covers the session TTL)
 
 **Implementation notes:**
 - Run the same eligibility checks as `spending.queue_preview` (blackout → daily limit → cooldown → balance); return failure without debiting if any fail
@@ -715,9 +715,9 @@ Phase 2 prerequisites (can be developed in parallel with webqueue Phase 1):
 
 ### Why it matters
 
-webqueue calls `GET /state/user/{username}` in two contexts:
-1. **Rank validation** — `require_admin` and `get_user_rank` call this on every privileged action.
-2. **OTP request** — to confirm the user exists on CyTube before sending a PM (Phase 1).
+The original design called `GET /state/user/{username}` for login-rank lookup
+and privileged actions. Login keeps this endpoint; current admin authorization
+now uses the strict scoped `GET /state/live-user/{username}` endpoint instead.
 
 kryten-py's `get_user()` returns `None` when the user is not found in the channel. The current api-gate route passes this through:
 
