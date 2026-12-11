@@ -1,5 +1,7 @@
 """Postgres-backed queue domain: shadow queue, spend, history, playlists, schedules, blackouts."""
 
+from ._checkout import _CheckoutMixin
+
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -17,7 +19,7 @@ def _sqlite_timestamp_text(value: datetime | str) -> str:
     return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
-class _PgQueueDB(_PgDomainDB):
+class _PgQueueDB(_CheckoutMixin, _PgDomainDB):
     """Postgres implementation of the queue domain (schema ``queue``)."""
 
     # --- Queue shadow ---
@@ -462,7 +464,8 @@ class _PgQueueDB(_PgDomainDB):
 
     async def expire_immutable_scheduled_playlists(self) -> int:
         """Release playlists whose final scheduled immutability window expired."""
-        result = await self._execute("""
+        result = await self._execute(
+            """
             UPDATE saved_playlists sp SET is_immutable = false
             WHERE sp.is_immutable = true
               AND EXISTS (
@@ -480,7 +483,8 @@ class _PgQueueDB(_PgDomainDB):
                         OR ps2.immutability_expires_at > now()
                     )
               )
-            """)
+            """
+        )
         return result.rowcount or 0
 
     async def mark_schedule_fired(self, schedule_id: int, fired_at: str):
@@ -553,18 +557,21 @@ class _PgQueueDB(_PgDomainDB):
         # fire_at is a native timestamptz here (unlike SQLite's ISO-string column),
         # so plain `fire_at > now()` comparisons work without any datetime()-style
         # wrapping. The interval arithmetic still needs an explicit cast.
-        row = await self._fetch_one("""
+        row = await self._fetch_one(
+            """
             SELECT 1 FROM playlist_schedules
             WHERE is_active = true
               AND lock_disabled = 0
               AND (fire_at - (pre_fire_lock_minutes::text || ' minutes')::interval) <= now()
               AND fire_at > now()
             LIMIT 1
-        """)
+        """
+        )
         return row is not None
 
     async def get_active_pre_fire_lock(self) -> dict | None:
-        return await self._fetch_one("""
+        return await self._fetch_one(
+            """
             SELECT * FROM playlist_schedules
             WHERE is_active = true
               AND lock_disabled = 0
@@ -572,17 +579,20 @@ class _PgQueueDB(_PgDomainDB):
               AND fire_at > now()
             ORDER BY fire_at
             LIMIT 1
-        """)
+        """
+        )
 
     async def disable_active_pre_fire_locks(self) -> int:
-        result = await self._execute("""
+        result = await self._execute(
+            """
             UPDATE playlist_schedules
             SET lock_disabled = 1
             WHERE is_active = true
               AND lock_disabled = 0
               AND (fire_at - (pre_fire_lock_minutes::text || ' minutes')::interval) <= now()
               AND fire_at > now()
-        """)
+        """
+        )
         return result.rowcount or 0
 
     async def get_next_schedule(self) -> dict | None:

@@ -1,5 +1,7 @@
 """Queue domain database connection for queue.sqlite3."""
 
+from ._checkout import _CheckoutMixin
+
 import logging
 from ._base_domain import _DomainDB
 from ._queue import _QueueMixin
@@ -10,7 +12,7 @@ from .schemas.queue_schema import QUEUE_MIGRATIONS
 logger = logging.getLogger(__name__)
 
 
-class _QueueDB(_QueueMixin, _PlaylistsMixin, _BlackoutMixin, _DomainDB):
+class _QueueDB(_CheckoutMixin, _QueueMixin, _PlaylistsMixin, _BlackoutMixin, _DomainDB):
     """Queue domain database handling queue shadow, playlists, schedules, completions, and blackouts."""
 
     def __init__(self, db_path: str):

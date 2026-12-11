@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request, Depends, HTTPException
 
-from ..auth.session import get_current_user
+from ..auth.session import get_current_user, has_live_admin_privilege
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
@@ -20,7 +20,7 @@ async def browse(
     from ..routes.pages import DURATION_FILTER_MAP
 
     db = request.app.state.db
-    is_admin = (user.get("rank") or 0) >= 3
+    is_admin = await has_live_admin_privilege(request, user)
     show_hidden = bool(show_hidden) and is_admin
     # Admins always see every title; regular users have recently-played items
     # hidden for the configured window.
@@ -71,7 +71,7 @@ async def search(
     if not q.strip():
         raise HTTPException(400, "Query required")
     db = request.app.state.db
-    is_admin = (user.get("rank") or 0) >= 3
+    is_admin = await has_live_admin_privilege(request, user)
     show_hidden = bool(show_hidden) and is_admin
     recently_played_days = (
         0 if is_admin else request.app.state.config.catalog_recently_played_hide_days

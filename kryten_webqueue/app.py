@@ -425,7 +425,25 @@ async def lifespan(app: FastAPI):
         f"kryten-webqueue v{__version__} started on {config.host}:{config.port}"
     )
 
+    checkout_commands = None
+    if config.checkout.enabled:
+        from .checkout import CheckoutService
+        from .checkout_commands import CheckoutCommands
+
+        checkout_commands = CheckoutCommands(
+            CheckoutService(
+                db=db,
+                api_gate=api_gate,
+                shadow=shadow,
+                config=config,
+            )
+        )
+        await checkout_commands.start()
+
     yield
+
+    if checkout_commands is not None:
+        await checkout_commands.close()
 
     # Shutdown — order matters: cancel in-flight work before closing resources.
     for task in bg_tasks:

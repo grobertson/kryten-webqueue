@@ -3,25 +3,19 @@
   "host": "0.0.0.0",
   "port": 2010,
   "secret_key": "CHANGE_ME_long_random_string",
-  "session_ttl_hours": 24,
+  "session_ttl_hours": 720,
   "session_previous_secret_keys": [],
-
   "log_level": "INFO",
   "promo_log_level": "DEBUG",
-
   "api_gate_url": "https://www.dropsugar.co:8443/",
   "api_gate_token": "CHANGE_ME",
-
   "mediacms_url": "https://www.dropsugar.co",
   "mediacms_token": "CHANGE_ME",
   "mediacms_manage_all_media": false,
-
   "tmdb_api_key": "",
   "omdb_api_key": "",
-
   "tmdb_index_path": "/var/lib/kryten-webqueue/tmdb_index.db",
   "tmdb_index_source_dir": "",
-
   "fetch_cookies_path": "",
   "fetchurls": {
     "workbook_path": "",
@@ -30,13 +24,11 @@
     "sharepoint_sharing_url": "",
     "token_cache_path": "/var/lib/kryten-webqueue/.fetchurls_tokens.bin"
   },
-
   "fetch_queue": {
     "cooldown_mean_minutes": 42.0,
     "cooldown_jitter_minutes": 8.0,
     "cooldown_enabled": true
   },
-
   "presence_refund": {
     "enabled": false,
     "on_leave": false,
@@ -45,7 +37,6 @@
     "check_interval_seconds": 15.0,
     "notify_user": true
   },
-
   "promos": {
     "enabled": true,
     "movie_threshold_seconds": 3600.0,
@@ -55,14 +46,33 @@
       "no_repeat": true
     },
     "types": {
-      "channel_identity": { "enabled": true, "order": "random", "weight": 3 },
-      "event": { "enabled": true, "order": "random", "weight": 2 },
-      "mod_shoutout": { "enabled": true, "order": "sequential", "weight": 1 },
-      "feature_presentation": { "enabled": true, "order": "random", "weight": 1 },
-      "viewers_choice": { "enabled": true, "order": "random", "weight": 1 }
+      "channel_identity": {
+        "enabled": true,
+        "order": "random",
+        "weight": 3
+      },
+      "event": {
+        "enabled": true,
+        "order": "random",
+        "weight": 2
+      },
+      "mod_shoutout": {
+        "enabled": true,
+        "order": "sequential",
+        "weight": 1
+      },
+      "feature_presentation": {
+        "enabled": true,
+        "order": "random",
+        "weight": 1
+      },
+      "viewers_choice": {
+        "enabled": true,
+        "order": "random",
+        "weight": 1
+      }
     }
   },
-
   "database": {
     "backend": "sqlite",
     "layout": "monolith",
@@ -85,18 +95,14 @@
     }
   },
   "db_path": "/var/lib/kryten-webqueue/webqueue.db",
-
   "image_dir": "/var/lib/kryten-webqueue/images",
   "placeholder_dir": "/var/lib/kryten-webqueue/images/placeholders",
-
   "catalog_sync_interval_hours": 4,
   "pre_fire_lock_minutes_default": 15,
   "state_poll_interval_sec": 3.0,
   "catalog_recently_played_hide_days": 21,
-
   "playlist_bulk_add_delay_sec": 0.5,
   "playlist_bulk_add_max_retries": 2,
-
   "emote_rehost": {
     "enabled": true,
     "rehost_domain": "dropsugar.co",
@@ -108,14 +114,16 @@
     "download_max_retries": 5,
     "inter_emote_delay_sec": 2.0
   },
-
   "motd": {
     "poster_dir": "/var/lib/kryten-webqueue/motd_boxes",
     "poster_base_url": "https://queue.dropsugar.co/motd/boxes",
     "output_dir": "/var/lib/kryten-webqueue/motd",
     "template": "channel_z.html",
     "slots": 12,
-    "nights": [1, 2],
+    "nights": [
+      1,
+      2
+    ],
     "banner_url": "https://i.postimg.cc/jdr2mR8Y/1562479186-8-channel-Ztitlenew.png",
     "headline": "CHANNEL Z WEEKEND MOVIE PLAYLIST ({dates})",
     "showtime": "6pm ET",
@@ -124,7 +132,10 @@
     "mystery_box_href": "https://queue.dropsugar.co/",
     "upload_max_bytes": 5242880,
     "links": [
-      { "label": "Join us on Reddit!", "url": "https://www.reddit.com/r/Channel_Z/" },
+      {
+        "label": "Join us on Reddit!",
+        "url": "https://www.reddit.com/r/Channel_Z/"
+      },
       {
         "label": "See the queue and decide what's next! Our Webqueue app is in open beta!",
         "url": "https://queue.dropsugar.co/"
@@ -137,7 +148,6 @@
     "max_html_chars": 20000,
     "retention_days": 30
   },
-
   "media": {
     "dir": "/var/lib/kryten-webqueue/media/public",
     "trash_dir": "/var/lib/kryten-webqueue/media/trash",
@@ -146,6 +156,14 @@
     "max_image_pixels": 40000000,
     "max_frames": 1000
   },
-
-  "prometheus_port": 28292
+  "prometheus_port": 28292,
+  "checkout": {
+    "enabled": false,
+    "domain": "cytu.be",
+    "bot": "FaxHeadroom",
+    "nats_servers": [
+      "nats://localhost:4222"
+    ],
+    "signing_secret_env": "KRYTEN_CHECKOUT_SIGNING_SECRET"
+  }
 }

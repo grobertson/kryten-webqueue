@@ -1,5 +1,7 @@
 """Queue domain schema and migrations for queue.sqlite3."""
 
+from .._checkout import CHECKOUT_SCHEMA
+
 QUEUE_MIGRATIONS: list[str] = [
     # v1: Migration tracking table
     """
@@ -134,3 +136,6 @@ QUEUE_MIGRATIONS: list[str] = [
     CREATE INDEX IF NOT EXISTS idx_catalog_blackouts_expires ON catalog_blackouts(expires_at);
     """,
 ]
+
+
+QUEUE_MIGRATIONS.append(CHECKOUT_SCHEMA)

@@ -390,7 +390,21 @@ class DatabaseConfig(BaseModel):
         return self
 
 
+class CheckoutConfig(BaseModel):
+    enabled: bool = False
+    domain: str = "cytu.be"
+    bot: str = "FaxHeadroom"
+    nats_servers: list[str] = Field(default_factory=lambda: ["nats://localhost:4222"])
+    signing_secret_env: str = "KRYTEN_CHECKOUT_SIGNING_SECRET"
+
+    @property
+    def signing_secret(self) -> str:
+        return os.environ.get(self.signing_secret_env, "")
+
+
 class Config(BaseModel):
+    checkout: CheckoutConfig = Field(default_factory=CheckoutConfig)
+
     """Application configuration loaded from JSON file."""
 
     # Path the config was loaded from; set by ``from_file`` so editable settings
@@ -402,7 +416,7 @@ class Config(BaseModel):
     host: str = "0.0.0.0"
     port: int = 2010
     secret_key: str
-    session_ttl_hours: int = 24
+    session_ttl_hours: int = 720
     # Old JWT signing keys accepted only for verification during a key rotation.
     # New sessions are always signed with ``secret_key``.
     session_previous_secret_keys: list[str] = Field(default_factory=list)

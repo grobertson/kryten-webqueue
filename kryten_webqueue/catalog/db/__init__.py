@@ -1,3 +1,4 @@
+from ._checkout import _CheckoutMixin
 import asyncio
 import logging
 from pathlib import Path
@@ -35,6 +36,14 @@ from ._pg_users_db import _PgUsersDB
 logger = logging.getLogger(__name__)
 
 _DOMAIN_METHOD_MAP: dict[str, str] = {
+    "checkout_get": "queue",
+    "checkout_by_request": "queue",
+    "checkout_record_history": "queue",
+    "checkout_last_played": "queue",
+    "checkout_by_event": "queue",
+    "checkout_create": "queue",
+    "checkout_transition": "queue",
+    "checkout_unfinished": "queue",
     # queue
     "get_shadow_items": "queue",
     "upsert_shadow_item": "queue",
@@ -240,6 +249,7 @@ _DOMAIN_METHOD_MAP: dict[str, str] = {
 
 
 class Database(
+    _CheckoutMixin,
     _CatalogMixin,
     _PlaylistsMixin,
     _QueueMixin,

@@ -1,8 +1,8 @@
 import aiosqlite
 from pathlib import Path
+from ._checkout import CHECKOUT_SCHEMA
 
 from .schemas.motd_templates_schema import MOTD_TEMPLATES_SQLITE
-
 
 MIGRATIONS = [
     # v1: Migration tracking table
@@ -630,8 +630,9 @@ class _DBBase:
     # --- Low-level helpers ---
 
     async def _execute(self, sql: str, params: list | None = None):
-        await self._db.execute(sql, params or [])
+        cursor = await self._db.execute(sql, params or [])
         await self._db.commit()
+        return cursor
 
     async def _executescript(self, sql: str):
         await self._db.executescript(sql)
@@ -646,3 +647,6 @@ class _DBBase:
         cursor = await self._db.execute(sql, params or [])
         rows = await cursor.fetchall()
         return [dict(r) for r in rows]
+
+
+MIGRATIONS.append(CHECKOUT_SCHEMA)

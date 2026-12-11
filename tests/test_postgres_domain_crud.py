@@ -377,9 +377,13 @@ async def test_queue_playlists_and_schedules(pg_db):
     assert len(await pg_db.queue.get_promo_pools()) == 1
     assert len(await pg_db.queue.get_promo_pool_items("event")) == 1
 
-    # Schedules — interval arithmetic is the highest-risk part of this port.
-    near_fire = datetime.now(timezone.utc) + timedelta(minutes=1)
-    far_fire = datetime.now(timezone.utc) + timedelta(hours=6)
+    # Schedules use PostgreSQL's clock for lock arithmetic, so derive these
+    # bounds from the same clock. The test database may be on another host
+    # whose wall clock differs from the test runner's.
+    db_now = await pg_db.queue._fetch_val("SELECT clock_timestamp()")
+    assert isinstance(db_now, datetime)
+    near_fire = db_now + timedelta(minutes=1)
+    far_fire = db_now + timedelta(hours=6)
     near_id = await pg_db.queue.create_schedule(
         playlist_id=pid,
         label="Near event",

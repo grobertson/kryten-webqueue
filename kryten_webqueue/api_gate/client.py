@@ -1,6 +1,8 @@
 import httpx
 from urllib.parse import quote
 
+from .contracts import LiveUserResponse, parse_live_user_response
+
 
 class ApiGateClient:
     """HTTP client for kryten-api-gate."""
@@ -47,6 +49,11 @@ class ApiGateClient:
 
     async def get_user(self, username: str) -> dict:
         return await self.get(f"/state/user/{username}")
+
+    async def get_live_user(self, username: str) -> LiveUserResponse:
+        """Get the strict, channel-scoped live-user result for auth checks."""
+        payload = await self.get(f"/state/live-user/{quote(username, safe='')}")
+        return parse_live_user_response(payload)
 
     # --- Economy: race view ---
 
@@ -166,7 +173,12 @@ class ApiGateClient:
         )
 
     async def queue_spend(
-        self, username: str, duration_sec: int, tier: str, request_id: str
+        self,
+        username: str,
+        duration_sec: int,
+        tier: str,
+        request_id: str,
+        expected_cost_z: int | None = None,
     ) -> dict:
         return await self.post(
             "/economy/queue-spend",
@@ -175,6 +187,11 @@ class ApiGateClient:
                 "duration_sec": duration_sec,
                 "tier": tier,
                 "request_id": request_id,
+                **(
+                    {"expected_cost_z": expected_cost_z}
+                    if expected_cost_z is not None
+                    else {}
+                ),
             },
         )
 
@@ -279,4 +296,13 @@ class ApiGateClient:
     ) -> dict:
         return await self.get(
             f"/channels/{channel}/users/recent", window_minutes=window_minutes
+        )
+
+    async def queue_spend_status(self, username: str, request_id: str) -> dict:
+        return await self.post(
+            "/economy/queue-spend-status",
+            json={
+                "username": username,
+                "request_id": request_id,
+            },
         )
